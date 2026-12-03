@@ -1,7 +1,7 @@
 //
 // _RevLoader_cc_
 //
-// Copyright (C) 2017-2025 Tactical Computing Laboratories, LLC
+// Copyright (C) 2017-2026 Tactical Computing Laboratories, LLC
 // All Rights Reserved
 // contact@tactcomplabs.com
 //
@@ -60,11 +60,11 @@ bool RevLoader::WriteCacheLine( uint64_t Addr, uint32_t Len, const void* Data ) 
     lineSize = 64;
   }
 
-  // begin writing the data, if we have a small write
-  // then dispatch the write as normal.  Otherwise,
-  // block the writes as cache lines
-  // #131 added case for when Len==lineSize
-  if( Len <= lineSize ) {
+  // begin writing the data: a write within one cache line is dispatched as is,
+  // anything else is blocked as cache lines. The loader writes before the memory
+  // controller knows the line size, so it sends each write as one request, and a
+  // request that crosses a line overruns the line it starts in (#131 added Len==lineSize)
+  if( Addr % lineSize + Len <= lineSize ) {
     // one cache line to write, dispatch it
     return mem->WriteMem( 0, Addr, Len, Data );
   }
@@ -488,7 +488,8 @@ bool RevLoader::LoadProgramArgs( const std::string& exe, const std::vector<std::
 
   // Compute the total size, rounding each string up to a multiple of sizeof( XLEN )
   // The terminating 0 byte is included, so arg.size() is rounded up to next multiple
-  XLEN ArgArraySize = ArgvOffset;
+  // argv[0], the executable's name, included
+  XLEN ArgArraySize = ArgvOffset + XLEN( exe.size() | ( sizeof( XLEN ) - 1 ) ) + 1;
   for( auto& arg : args )
     ArgArraySize += XLEN( arg.size() | ( sizeof( XLEN ) - 1 ) ) + 1;
 
